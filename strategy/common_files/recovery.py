@@ -1165,12 +1165,14 @@ async def _verify_active_operations_unlocked(
             operation_id = operation["operation_id"]
             ticker = operation["ticker"]
 
+            """
             logger_live.info(
                 "🔎 [RECOVERY] Verifying operation | "
                 "operation_id=%s | ticker=%s",
                 operation_id,
                 ticker,
             )
+            """
 
             # ---------------------------------------------------------
             # Ask Binance for the current position.
@@ -1206,6 +1208,7 @@ async def _verify_active_operations_unlocked(
 
             if position_amount != 0.0:
 
+                """
                 logger_live.info(
                     "🟢 [RECOVERY] Active position confirmed | "
                     "operation_id=%s | ticker=%s | position=%s",
@@ -1213,7 +1216,7 @@ async def _verify_active_operations_unlocked(
                     ticker,
                     position_amount,
                 )
-
+                """
                 continue
 
             # ---------------------------------------------------------

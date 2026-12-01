@@ -168,7 +168,7 @@ async def scan_tangent_opportunities(live=False):
     bars_needed = (separation * 4 + 1) if mvr_threshold > 0 else (separation + 1)
 
     found_opportunities = []
-    print(f"🔎 [PURE SCAN] Scanning tickers: {tickers} | Adaptive MVR: {mvr_threshold}")
+    logger.info(f"🔎 [PURE SCAN] Scanning tickers: {tickers} | Adaptive MVR: {mvr_threshold}")
 
     direct_bets = load_json_file(BET_FILE)
     secondary_bets = load_json_file(SECONDARY_BET_FILE)
@@ -188,7 +188,7 @@ async def scan_tangent_opportunities(live=False):
             )
 
             if signal:
-                print(
+                logger.info(
                     f"✅ {ticker} | Side: {signal['side']} ({signal['regime']}) | "
                     f"Tangent: {signal['tangent']:.4f} | MVR: {signal['mvr']:.4f}"
                 )
