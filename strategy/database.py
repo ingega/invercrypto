@@ -2,10 +2,15 @@
 # alpha listed importations
 import sqlite3
 import traceback
-from data_classes import CompletedOperation, PartialOperation, UpdateCompletedOperation, UpdatePartialOperation
-from data_classes import CompletedLiveOperation, PartialLiveOperation, UpdateCompleteLiveOperation, UpdatePartialLiveOPeration
+
+from contextlib import closing
+
 from common_files.logger import get_logger
 from common_files.paths import DB_PATH, DB_LIVE_PATH
+
+from data_classes import CompletedOperation, PartialOperation, UpdateCompletedOperation, UpdatePartialOperation
+from data_classes import CompletedLiveOperation, PartialLiveOperation, UpdateCompleteLiveOperation, UpdatePartialLiveOPeration
+
 
 logger = get_logger(__name__)
 
@@ -18,24 +23,30 @@ logger_live = get_logger(
     
 def init_operations_db() -> None:
     """
-    Initializes the SQLite database and creates the operations 
-    table if it does not exist.
-    Includes a composite index to keep historical ML feature fetches 
-    lightning-fast.
+    Initializes live and simulator databases.
+    Enables WAL and creates the parameters table.
     """
-    # initialize live database
-    with sqlite3.connect(DB_LIVE_PATH) as conn:
-        cursor = conn.cursor()
-        # Enable Write-Ahead Logging for high-frequency concurrency updates
-        cursor.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA foreign_keys = ON")
 
+    for db_path in (DB_LIVE_PATH, DB_PATH):
 
-    with sqlite3.connect(DB_PATH) as conn:
-        cursor = conn.cursor()
-        # Enable Write-Ahead Logging for high-frequency concurrency updates
-        cursor.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA foreign_keys = ON")
+        with closing(sqlite3.connect(db_path)) as conn:
+            # Enable WAL (persistent database setting)
+            conn.execute("PRAGMA journal_mode=WAL;")
+            # Enable foreign keys for this connection
+            conn.execute("PRAGMA foreign_keys=ON;")
+            # Create parameters table
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS parameters (
+                    operation_id INTEGER NOT NULL UNIQUE,
+                    tangent REAL NOT NULL DEFAULT 0,
+                    mvr REAL NOT NULL DEFAULT 0,
+
+                    FOREIGN KEY (operation_id)
+                        REFERENCES completed_operations (operation_id)
+                        ON DELETE CASCADE
+                );
+            """)
+            conn.commit() 
         
 def save_operation_to_db(operation: CompletedOperation) -> int | None:
     """
