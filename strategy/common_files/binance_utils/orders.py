@@ -8,6 +8,7 @@ import math
 import time
 from datetime import datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Dict
 import aiohttp
 from database import is_ticker_in_bet
@@ -700,6 +701,74 @@ class GetOrders:
 #              Orders: creates orders                 #
 # ====================================================#
 
+# auxiliar function
+def validate_bet(
+    live_balances_file: Path = LIVE_BALANCES,
+    config_live_file: Path = CONFIG_LIVE_FILE,
+    tickers_balances_file: Path = TICKERS_BALANCES_LIVE,
+) -> bool:
+    """
+    Validates account health and global risk constraints before order execution.
+    Raises RuntimeError if any defensive threshold is breached; returns True otherwise.
+    """
+    try:
+        config = load_json_file(config_live_file)
+        live_balances = load_json_file(live_balances_file)
+        tickers_balances = load_json_file(tickers_balances_file)
+    except Exception as e:
+        logger.exception("❌ [ORDER DEFENSE] Failed to load validation files: %s", e)
+        raise RuntimeError(f"Failed to load validation files: {e}") from e
+
+    # 1. Main balance drawdown check
+    main_balance = live_balances.get("main_balance", 0.0)
+    max_loss_pct = config.get("max_loss_balance_percentage", 0.35)
+    initial_balance = config.get("initial_balance")
+
+    if initial_balance is None or initial_balance <= 0:
+        raise RuntimeError(f"Invalid or missing initial_balance in config: {initial_balance}")
+
+    min_allowed_balance = initial_balance * (1 - max_loss_pct)
+    if main_balance < min_allowed_balance:
+        msg = (
+            f"Main balance {main_balance:.2f} is below the "
+            f"allowed threshold {min_allowed_balance:.2f}. Aborting execution."
+        )
+        logger.error("⚠️ [ORDER DEFENSE] %s", msg)
+        raise RuntimeError(msg)
+
+    # 2. Punished tickers count check
+    min_ticker_threshold = config.get("percentage_loss_threshold", 0.6)
+    tickers_below_threshold = [
+        ticker for ticker, data in tickers_balances.items()
+        if isinstance(data, dict) and data.get("actual_balance", 0.0) <= min_ticker_threshold
+    ]
+    if len(tickers_below_threshold) >= 3:
+        msg = (
+            f"{len(tickers_below_threshold)} or more tickers are below the "
+            f"allowed threshold ({tickers_below_threshold}). Aborting execution."
+        )
+        logger.error("⚠️ [ORDER DEFENSE] %s", msg)
+        raise RuntimeError(msg)
+
+    # 3. Stale strategy / rotation expiration check
+    last_change_date_str = config.get("last_change_date")
+    if not last_change_date_str:
+        raise RuntimeError("Missing 'last_change_date' in live config. Aborting execution.")
+
+    last_change_date = datetime.fromisoformat(last_change_date_str.replace("Z", "+00:00"))
+    max_days_without_change = config.get("max_days_without_change", 200)
+    days_since_last_change = (datetime.now(timezone.utc) - last_change_date).days
+
+    if days_since_last_change > max_days_without_change:
+        msg = (
+            f"The last change date is more than {max_days_without_change} days old "
+            f"({days_since_last_change} days). Aborting execution."
+        )
+        logger.error("⚠️ [ORDER DEFENSE] %s", msg)
+        raise RuntimeError(msg)
+
+    return True
+
 class CreateOrderManager:
     """
     This class manages the creation of bracket orders (Market Entry + SL + TP) on Binance Futures.
@@ -771,84 +840,6 @@ class CreateOrderManager:
                 "❌ [ORDER DEFENSE] Failed to verify open orders "
                 "for symbol=%s",
                 symbol,
-            )
-            raise
-
-        # first defensive balance constraint: if main_blance is below max_loss_balance_percentage, abort execution
-        try:
-            main_balance = load_json_file(LIVE_BALANCES).get("main_balance", 0.0)
-            # get the max loss percentage allowed
-            max_loss_balance_percentage = load_json_file(CONFIG_LIVE_FILE).get("max_loss_balance_percentage", 0.35)
-            # get the initial base balance
-            try:
-                initial_balance = load_json_file(CONFIG_LIVE_FILE).get("initial_balance")
-            except Exception as e:
-                raise RuntimeError(f"An error ocurred during retrieve of the initial balance: {e}")
-            # calculate the minimum allowed balance
-            min_allowed_balance = initial_balance * (1 - max_loss_balance_percentage)
-            if main_balance < min_allowed_balance:  
-                logger.error(
-                    "⚠️ [ORDER DEFENSE] Main balance %.2f is below the "
-                    "allowed threshold %.2f. Aborting execution.",
-                    main_balance,
-                    min_allowed_balance,
-                )
-                raise RuntimeError(
-                    f"Main balance {main_balance:.2f} is below the "
-                    f"allowed threshold {min_allowed_balance:.2f}. "
-                    f"Aborting execution."
-                )
-        except Exception as e:
-            logger.exception(
-                "❌ [ORDER DEFENSE] An error occurred while checking main balance: %s",
-                e
-            )
-            raise
-
-        # Second defensive balance constraint: if 3 or more tickers balance are in the minimum allowed balance, abort execution
-        try:
-            tickers_balances = load_json_file(TICKERS_BALANCES_LIVE)
-            minimun_ticker_threshold = load_json_file(CONFIG_LIVE_FILE).get("percentage_loss_threshold", 0.6)
-            tickers_below_threshold = [
-                ticker for ticker, data in tickers_balances.items()
-                if isinstance(data, dict) and data.get("actual_balance", 0.0) <= minimun_ticker_threshold
-            ]
-            if len(tickers_below_threshold) >= 3:
-                logger.error(
-                    "⚠️ [ORDER DEFENSE] %d or more tickers reach the "
-                    "allowed threshold. Aborting execution.",
-                    len(tickers_below_threshold)
-                )
-                raise RuntimeError(
-                    f"{len(tickers_below_threshold)} or more tickers are below the "
-                    f"allowed threshold. Aborting execution."
-                )
-        except Exception as e:
-            logger.exception(
-                "❌ [ORDER DEFENSE] An error occurred while checking tickers balances: %s",
-                e
-            )
-            raise
-
-        # third defensive balance constraint: if the last change date is more than max_days_without_change, abort execution
-        try:
-            last_change_date_str = load_json_file(CONFIG_LIVE_FILE).get("last_change_date", "2026-09-12T00:00:00Z")
-            last_change_date = datetime.fromisoformat(last_change_date_str.replace("Z", "+00:00"))
-            max_days_without_change = load_json_file(CONFIG_LIVE_FILE).get("max_days_without_change", 200)
-            days_since_last_change = (datetime.now(timezone.utc) - last_change_date).days
-
-            if days_since_last_change > max_days_without_change:
-                logger.error(
-                    "⚠️ [ORDER DEFENSE] The last change date is more than %d days old. Aborting execution.",
-                    max_days_without_change
-                )
-                raise RuntimeError(
-                    f"The last change date is more than {max_days_without_change} days old. Aborting execution."
-                )
-        except Exception as e:
-            logger.exception(
-                "❌ [ORDER DEFENSE] An error occurred while checking the last change date: %s",
-                e
             )
             raise
 
@@ -1040,6 +1031,8 @@ async def bet_execute(client,
     # in secondary mode, the offset is adjust + flip_percentage, but the tp is adjust + profit_percentage
     # in direct mode, the offset is the same for both sl and tp
     if bet_mode == "direct":
+        # the order validation is only used with the inital bet
+        validate_bet()
         sl_pct_offset = config.get("direct_bet_percentage", 0.005)
         tp_pct_offset = sl_pct_offset
     else:
