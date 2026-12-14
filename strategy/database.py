@@ -9,7 +9,8 @@ from common_files.logger import get_logger
 from common_files.paths import DB_PATH, DB_LIVE_PATH
 
 from data_classes import CompletedOperation, PartialOperation, UpdateCompletedOperation, UpdatePartialOperation
-from data_classes import CompletedLiveOperation, PartialLiveOperation, UpdateCompleteLiveOperation, UpdatePartialLiveOPeration
+from data_classes import CompletedLiveOperation, PartialLiveOperation, UpdateCompleteLiveOperation
+from data_classes import Parameters, UpdatePartialLiveOPeration
 
 
 logger = get_logger(__name__)
@@ -437,6 +438,36 @@ async def save_live_partial_operation_to_db(
             partial_live_operation.operation_id,
         )
         raise
+
+async def save_parameters_to_db(parameters: Parameters) -> int | None:
+    """
+    Safely records parameters for an operation into the SQLite data layer.
+    """
+    query = """
+        INSERT INTO parameters (
+            operation_id, tangent, mvr  
+        ) VALUES (?, ?, ?);
+    """ 
+    try:
+        with sqlite3.connect(DB_LIVE_PATH) as conn:
+            cursor = conn.cursor()
+            cursor.execute(query, (parameters.as_tuple()))
+            conn.commit()
+            logger_live.info(f"🟢 [DB] Parameters for operation_id {parameters.operation_id}" 
+                             f" added to parameters table with values: tangent={parameters.tangent},"
+                             f" mvr={parameters.mvr}"
+                             )
+            logger_live.info(
+                            "🟢 [DB] parameters inserted. "
+                            "operation_id=%s | tangent=%s | mvr=%s",
+                            parameters.operation_id,
+                            parameters.tangent,
+                            parameters.mvr
+                        )
+            return cursor.lastrowid
+    except sqlite3.Error as e:
+       logger_live.error(f"❌ DATABASE PARAMETERS INSERTION FAILURE: {str(e)}")
+       return 0
 
 ##################### UPDATE FUNCTIONS  ######################
 

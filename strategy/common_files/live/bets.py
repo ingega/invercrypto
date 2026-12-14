@@ -1,19 +1,25 @@
 # invercrypto/strategy/common_files/live/bets.py
 import time
+
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import List
-from database import query_algo_id, query_bet_mode ,query_capital, query_operation_id, query_tickets_in_bet  
+
+from database import query_algo_id, query_bet_mode ,query_capital, query_operation_id, query_tickets_in_bet, save_parameters_to_db  
 from database import save_live_operation_to_db, save_live_partial_operation_to_db, update_live_complete_operation
 from database import calculate_accumulated_loss, calculate_total_loss, update_live_partial_operation, validate_operation_id
 from database import query_collateral, query_operation_id_unresolved, query_ticker_by_op_id, is_operation_expired
 from database import query_entry_order_id
-from data_classes import CompletedLiveOperation, PartialLiveOperation, UpdateCompleteLiveOperation, UpdatePartialLiveOPeration
+
+from data_classes import CompletedLiveOperation, PartialLiveOperation, UpdateCompleteLiveOperation
+from data_classes import Parameters, UpdatePartialLiveOPeration
+
 from common_files.balances import LiveUpdateBalances, update_all_balances
 from common_files.binance_utils.orders import bet_execute, synchronize_orders, GetOrders
 from common_files.logger import get_logger
 from common_files.live.operation_lock import LIVE_OPERATION_LOCK
 from common_files.paths import load_json_file, CONFIG_LIVE_FILE
+
 from tangent.filter import scan_tangent_opportunities
 
 # init logger
@@ -564,7 +570,6 @@ async def _bet_time_expiration_handler(client):
         await operation_finished.close_operation()
         logger.info("🟢 [EXPIRATION MONITOR] Successfully closed expired operation %s", operation_id)
 
-
 async def bet_time_expiration_handler(client):
     async with LIVE_OPERATION_LOCK:
         await _bet_time_expiration_handler(client)
@@ -1053,8 +1058,16 @@ async def calculate_capital(entry_price: float, qty: float) -> float:
     leverage = load_json_file(CONFIG_LIVE_FILE).get("leverage", 1)
     return entry_price * qty / leverage
 
-async def make_entry_pipeline(client, rules_mgr, symbol, side, 
-                              bet_mode: str = "direct", adjust:float = 0, oper_id: int = 0):
+async def make_entry_pipeline(client, 
+                              rules_mgr, 
+                              symbol, 
+                              side, 
+                              bet_mode: str = "direct", 
+                              adjust:float = 0, 
+                              oper_id: int = 0,
+                              # parameters for analisys
+                              tangent: float = 0,
+                              mvr: float = 0):
     """
     The pipeline is used for direct and secondary bet. In case of secondary bet, 3 parameters
     must be sended:
@@ -1080,7 +1093,7 @@ async def make_entry_pipeline(client, rules_mgr, symbol, side,
                                       client=client,
                                       rules_mgr=rules_mgr,
                                       bet_mode=bet_mode,
-                                      adjust=adjust
+                                      adjust=adjust,
                                       )
     data = result['data']
     if result.get("status") == "SUCCESS":
@@ -1128,6 +1141,13 @@ async def make_entry_pipeline(client, rules_mgr, symbol, side,
             balances.reserve_collateral()
             # inform
             logger.info(f"🟢 [DB] complete record added to the database successfully")
+            # and now the parameters must be added, once we get the operation_id
+            parameters_record = Parameters(
+                operation_id=operation_id,
+                tangent=tangent,
+                mvr=mvr
+            )
+            await save_parameters_to_db(parameters=parameters_record)
         else: # "secondary"
             # get the missing fields
             operation_id = oper_id

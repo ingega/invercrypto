@@ -278,6 +278,19 @@ class UpdatePartialLiveOPeration:
             self.operation_id
         )
 
+@dataclass
+class Parameters:
+    operation_id: int
+    tangent: float
+    mvr: float
+
+    def as_tuple(self) -> Tuple:
+        return(
+            self.operation_id,
+            self.tangent,
+            self.mvr
+        )
+
 ###############  JSON DATACLASSES  ################
 
 @dataclass
