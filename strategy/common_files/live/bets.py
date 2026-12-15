@@ -1190,6 +1190,11 @@ async def entries_pipeline(client, rules_mgr):
     """
     # 1. Scan opportunities
     oppor = await scan_for_opportunities()
+    logger.info(
+        f"ENTRY PIPELINE | "
+        f"opportunities={len(oppor) if oppor else 0} | "
+        f"content={oppor}"
+    )
     if oppor:
         try:
             for op in oppor:
@@ -1198,7 +1203,7 @@ async def entries_pipeline(client, rules_mgr):
         except Exception as e:
             print(f"error retrieving oppor, content: {oppor}, error: {e}")
     else:
-        print("no opportunities found")
+        logger.info("🟠 no opportunities found")
 
 
 #########################################################

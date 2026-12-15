@@ -183,7 +183,6 @@ def calculate_tangent_signal(
         "entry_price": last_close,
     }
 
-
 async def scan_tangent_opportunities(live=False):
     config = load_json_file(CONFIG_LIVE_FILE if live else CONFIG_FILE)
     tickers = load_json_file(TICKERS_FILE)["selected_tickers"]
