@@ -129,6 +129,12 @@ def calculate_tangent_signal(
     abs_tangent = abs(raw_tangent)
 
     if abs_tangent < threshold:
+        logger.info(
+            f"SIGNAL REJECTED | "
+            f"reason=TANGENT_BELOW_THRESHOLD | "
+            f"tangent={raw_tangent:.8f} | "
+            f"threshold={threshold:.8f}"
+        )
         return None
 
     side = "BUY" if raw_tangent >= 0 else "SELL"
@@ -232,5 +238,12 @@ async def scan_tangent_opportunities(live=False):
 
         except Exception as e:
             print(f"❌ Error sweeping live REST data for {ticker}: {e}")
+
+    logger.info(
+        f"PURE SCAN RESULT | "
+        f"live={live} | "
+        f"count={len(found_opportunities)} | "
+        f"content={found_opportunities}"
+    )
 
     return found_opportunities
