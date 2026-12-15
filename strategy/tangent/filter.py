@@ -135,18 +135,46 @@ def calculate_tangent_signal(
     mvr_value = 0.0
     regime = "TREND"
 
+    
     # Compute MVR & apply Adaptive Regime Switch if enabled
     slow_separation = separation * 4
+    # adding verbose logging for MVR calculation
+    mvr_reason = "NOT_CALCULATED"
+
     if mvr_threshold > 0 and len(closes) >= slow_separation + 1:
         slow_base = closes[-1 - slow_separation]
+
         if slow_base != 0:
-            abs_tangent_slow = abs((last_close - slow_base) / slow_base)
-            mvr_value = (abs_tangent / abs_tangent_slow) if abs_tangent_slow > 0 else 0.0
+            abs_tangent_slow = abs(
+                (last_close - slow_base) / slow_base
+            )
 
-            if mvr_value > mvr_threshold:
-                side = "SELL" if side == "BUY" else "BUY"
-                regime = "FADE"
+            if abs_tangent_slow > 0:
+                mvr_value = abs_tangent / abs_tangent_slow
+                mvr_reason = "CALCULATED"
+            else:
+                mvr_reason = "ZERO_SLOW_MOVEMENT"
 
+        else:
+            mvr_reason = "ZERO_REFERENCE_PRICE"
+
+    else:
+        mvr_reason = "INSUFFICIENT_DATA_OR_DISABLED"
+
+    # Apply regime switch only when MVR was successfully calculated
+    if mvr_reason == "CALCULATED" and mvr_value > mvr_threshold:
+        side = "SELL" if side == "BUY" else "BUY"
+        regime = "FADE"
+
+    # logging the MVR calculation details
+    logger.info(
+        f"MVR DEBUG | "
+        f"recent={abs_tangent:.8f} | "
+        f"reason={mvr_reason} | "
+        f"mvr={mvr_value:.8f} | "
+        f"candles={len(closes)} | "
+        f"required={slow_separation + 1}"
+    )
     return {
         "side": side,
         "tangent": raw_tangent,
