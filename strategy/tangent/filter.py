@@ -167,20 +167,19 @@ def calculate_tangent_signal(
     else:
         mvr_reason = "INSUFFICIENT_DATA_OR_DISABLED"
 
+    if mvr_reason != "CALCULATED":
+        logger.info(
+            f"MVR EVALUATION | "
+            f"reason={mvr_reason} | "
+            f"mvr={mvr_value:.8f} | "
+            f"mvr_threshold={mvr_threshold:.8f}"
+        )
+
     # Apply regime switch only when MVR was successfully calculated
     if mvr_reason == "CALCULATED" and mvr_value > mvr_threshold:
         side = "SELL" if side == "BUY" else "BUY"
         regime = "FADE"
 
-    # logging the MVR calculation details
-    logger.info(
-        f"MVR DEBUG | "
-        f"recent={abs_tangent:.8f} | "
-        f"reason={mvr_reason} | "
-        f"mvr={mvr_value:.8f} | "
-        f"candles={len(closes)} | "
-        f"required={slow_separation + 1}"
-    )
     return {
         "side": side,
         "tangent": raw_tangent,
@@ -237,13 +236,7 @@ async def scan_tangent_opportunities(live=False):
                 })
 
         except Exception as e:
-            print(f"❌ Error sweeping live REST data for {ticker}: {e}")
+            logger.info(f"❌ Error sweeping live REST data for {ticker}: {e}")
 
-    logger.info(
-        f"PURE SCAN RESULT | "
-        f"live={live} | "
-        f"count={len(found_opportunities)} | "
-        f"content={found_opportunities}"
-    )
 
     return found_opportunities

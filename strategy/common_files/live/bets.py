@@ -1190,18 +1190,13 @@ async def entries_pipeline(client, rules_mgr):
     """
     # 1. Scan opportunities
     oppor = await scan_for_opportunities()
-    logger.info(
-        f"ENTRY PIPELINE | "
-        f"opportunities={len(oppor) if oppor else 0} | "
-        f"content={oppor}"
-    )
     if oppor:
         try:
             for op in oppor:
                 ticker, side = op["ticker"], op["side"]
                 await make_entry_pipeline(symbol=ticker, side=side, client=client, rules_mgr=rules_mgr)
         except Exception as e:
-            print(f"error retrieving oppor, content: {oppor}, error: {e}")
+            logger.info(f"❌ error retrieving oppor, content: {oppor}, error: {e}")
     else:
         logger.info("🟠 no opportunities found")
 
@@ -1216,12 +1211,6 @@ async def scan_for_opportunities() -> list[dict]:
 
     oppor = await scan_tangent_opportunities(live=True)
 
-    logger.info(
-        f"SCAN FOR OPPORTUNITIES | "
-        f"opportunities={len(oppor)} | "
-        f"content={oppor}"
-    )
-
     if not oppor:
         logger.info("🟠 No opportunities found in pure scan")
         return final_list
@@ -1229,28 +1218,16 @@ async def scan_for_opportunities() -> list[dict]:
     # Retrieve tickers currently involved in active bets
     tickers = await query_tickets_in_bet()
     active_symbols = {ticker[0] for ticker in tickers}
-    logger.info(
-        f"ACTIVE BET SYMBOLS | {sorted(active_symbols)}"
-    )
 
     for op in oppor:
         ticker = op["ticker"]
 
         if ticker in active_symbols:
-            logger.info(
-                f"⏭️ Skipping {ticker}: already has an active bet"
-            )
             continue
 
         final_list.append({
             "ticker": ticker,
             "side": op["side"]
         })
-
-    logger.info(
-        f"THE FINAL LIST OF OPPORTUNITIES | "
-        f"opportunities={len(final_list)} | "
-        f"content={final_list}"
-    )
 
     return final_list
