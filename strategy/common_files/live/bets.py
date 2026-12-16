@@ -1213,6 +1213,11 @@ async def entries_pipeline(client, rules_mgr):
 async def scan_for_opportunities() -> List[str | None]:
     final_list = []
     oppor = await scan_tangent_opportunities(live=True)
+    logger.info(
+            f"SCAN FOR OPPORTUNITIES | "
+            f"opportunities={len(oppor) if oppor else 0} | "
+            f"content={oppor}"
+        )
     if len(oppor) > 0: # verify that there's no actual bet on that ticker
         # retrieve the tickers in an actual bet
         tickers = await query_tickets_in_bet()
@@ -1223,4 +1228,12 @@ async def scan_for_opportunities() -> List[str | None]:
             if ticker not in active_symbols:
                 data = {"ticker": ticker, "side": side}
                 final_list.append(data)
+        else:
+            logger.info("🟠 SCAN FOR OPPORTUNITIES | no opportunities found")
+    
+    logger.info(
+            f"THE FINAL LIST OF OPPORTUNITIES | "
+            f"opportunities={len(final_list) if final_list else 0} | "
+            f"content={final_list}"
+        )
     return final_list
