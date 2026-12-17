@@ -453,9 +453,9 @@ async def save_parameters_to_db(parameters: Parameters) -> int | None:
             cursor = conn.cursor()
             cursor.execute(query, (parameters.as_tuple()))
             conn.commit()
-            logger_live.info(f"🟢 [DB] Parameters for operation_id {parameters.operation_id}" 
-                             f" added to parameters table with values: tangent={parameters.tangent},"
-                             f" mvr={parameters.mvr}"
+            logger_live.info(f"🟢 [DB] Parameters for operation_id {parameters.as_tuple()}" 
+                             f" added to parameters table with values: tangent={parameters.as_tuple()[1]},"
+                             f" mvr={parameters.as_tuple()[2]}"
                              )
             logger_live.info(
                             "🟢 [DB] parameters inserted. "

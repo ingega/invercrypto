@@ -1194,7 +1194,14 @@ async def entries_pipeline(client, rules_mgr):
         try:
             for op in oppor:
                 ticker, side = op["ticker"], op["side"]
-                await make_entry_pipeline(symbol=ticker, side=side, client=client, rules_mgr=rules_mgr)
+                # parameters
+                tangent, mvr = op["tangent"], op["mvr"]
+                await make_entry_pipeline(symbol=ticker, 
+                                          side=side, 
+                                          client=client, 
+                                          rules_mgr=rules_mgr,
+                                          tangent=tangent,
+                                          mvr=mvr)
         except Exception as e:
             logger.info(f"❌ error retrieving oppor, content: {oppor}, error: {e}")
     else:
@@ -1227,7 +1234,9 @@ async def scan_for_opportunities() -> list[dict]:
 
         final_list.append({
             "ticker": ticker,
-            "side": op["side"]
+            "side": op["side"],
+            "tangent": op["tangent"],
+            "mvr": op["mvr"]
         })
 
     return final_list
