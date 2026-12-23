@@ -15,6 +15,7 @@ backtesting/
 /backtesting
 # logs
 local_data/
+*.log
 # data and config files
 *.json
 strategy/*.json

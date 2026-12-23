@@ -513,7 +513,7 @@ async def secondary_bet_flip_resolution(client,
     """
     Add a new partial record
     """
-    flip_side = "SELL" if side == "BUY" else "SELL"
+    flip_side = "SELL" if side == "BUY" else "BUY"
     try:
         await make_entry_pipeline(client=client,
                         rules_mgr=rules_mgr,
