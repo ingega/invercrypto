@@ -6,6 +6,7 @@ import asyncio
 import json
 import math
 import time
+from binance.exceptions import BinanceAPIException
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -853,6 +854,20 @@ class CreateOrderManager:
         output = {}
 
         try:
+            # 1.5 Ensure symbol is set to CROSSED margin before placing the order
+            try:
+                await self.client.futures_change_margin_type(
+                    symbol=symbol,
+                    marginType='CROSSED'
+                )
+                logger.info(f"[{symbol}] Margin type set to CROSSED")
+            except BinanceAPIException as e:
+                # -4046 means "No need to change margin type." (already CROSSED)
+                if e.code == -4046:
+                    logger.debug(f"[{symbol}] Margin type already CROSSED")
+                else:
+                    logger.error(f"[{symbol}] Failed to set margin type to CROSSED: {e}")
+                    return {"status": "FAILED", "error": str(e)}
             # 2. Execute Primary Direct Market Order
             logger.info(f"Submitting {side} Market Order for {symbol} | Qty: {formatted_qty}")
             market_order = await self.client.futures_create_order(
